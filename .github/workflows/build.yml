@@ -1,0 +1,58 @@
+name: Build Gun Rain Challenge
+
+# Repo me sirf ye 2 cheezein daalo (extract mat karo):
+#   1) gunrain-challenge-2.0.0-src.zip   (repo ke root me)
+#   2) .github/workflows/build.yml       (ye file)
+# Push karte hi jar ban jayega: Actions -> run -> Artifacts, ya Releases me.
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Zip ko khol do
+        run: |
+          ZIP=$(ls -1 *.zip | head -n 1)
+          echo "Using $ZIP"
+          mkdir -p _src
+          unzip -q "$ZIP" -d _src
+          DIR=$(dirname "$(find _src -name build.gradle | head -n 1)")
+          echo "Project dir: $DIR"
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.7.1"
+
+      - name: Build
+        run: cd "$PROJECT_DIR" && gradle build --no-daemon
+
+      - name: Jar nikaalo
+        run: |
+          mkdir -p out
+          cp "$PROJECT_DIR"/build/libs/*.jar out/
+          rm -f out/*-sources.jar out/*-dev.jar
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gunrain-challenge-jar
+          path: out/*.jar
+
+      - name: Release me bhi daalo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "build-${{ github.run_number }}" out/*.jar --title "Gun Rain Challenge build ${{ github.run_number }}" --notes "Auto-built jar. mods/ folder me daalo."
